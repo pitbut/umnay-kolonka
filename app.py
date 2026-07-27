@@ -1,6 +1,7 @@
 import os
 import json
 import re
+import traceback
 from flask import Flask, request, jsonify
 import google.generativeai as genai
 
@@ -59,7 +60,7 @@ def extract_json(raw_text):
 
 @app.route("/", methods=["GET"])
 def health():
-    return jsonify({"status": "ok", "model": MODEL_NAME})
+    return jsonify({"status": "ok", "model": MODEL_NAME, "has_key": bool(GEMINI_API_KEY)})
 
 
 @app.route("/process", methods=["POST"])
@@ -88,17 +89,19 @@ def process():
         full_prompt += "\nПредыдущий контекст диалога:\n" + conversation_context
     full_prompt += f"\nНовая фраза пользователя: {text}"
 
+    raw = None
     try:
         response = model.generate_content(full_prompt)
         raw = extract_json(response.text)
         parsed = json.loads(raw)
     except json.JSONDecodeError:
-        parsed = {"action": "chat", "params": {}, "speech": raw if 'raw' in dir() else "Извини, не поняла"}
+        parsed = {"action": "chat", "params": {}, "speech": raw or "Извини, не поняла"}
     except Exception as e:
+        traceback.print_exc()
         return jsonify({
             "action": "chat",
             "params": {},
-            "speech": "Извини, произошла ошибка на сервере"
+            "speech": f"Ошибка сервера: {type(e).__name__}: {str(e)[:200]}"
         }), 500
 
     # Basic shape safety
